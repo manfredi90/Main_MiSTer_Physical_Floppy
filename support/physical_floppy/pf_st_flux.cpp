@@ -450,7 +450,7 @@ static int sf_start()
 
 uint64_t pfloppy_st_flux_mount(int index, const char *path)
 {
-	if (pfloppy_st_slot() >= 0) pfloppy_st_unmount(pfloppy_st_slot());  // the sector mode had the drive
+	if (pfloppy_sector_slot() >= 0) pfloppy_sector_unmount(pfloppy_sector_slot());  // the sector mode had the drive
 	if (sf_slot >= 0 && sf_slot != index) pfloppy_st_flux_unmount(sf_slot);
 	snprintf(sf_path, sizeof(sf_path), "%s", path);
 

@@ -29,6 +29,7 @@ spinning on a MiSTer made me want the same thing for floppies. Thank you!
 | MacLC, MacSE30, MacIIcx | – | ✔ | – (read only) |
 | Atari ST, "flux" mode | – | ✔ | – (read only) |
 | Atari ST, sector mode | – | ✔ | ✔ |
+| MSX | – | ✔ | ✔ |
 
 - **PC cores**: 720K and 1.44MB disks (and 360K/1.2MB ones with a 5.25"
   drive on the Greaseweazle, not tested yet). The drive only reads what the PC
@@ -50,6 +51,10 @@ spinning on a MiSTer made me want the same thing for floppies. Thank you!
     track, single or double sided, including the ones with a few extra tracks
     (81 to 83 cylinders) that many games and menu disks use, and lets you
     save to them.
+- **MSX**: 720K and single sided 360K disks (and the rarer 640K and 320K
+  ones with 8 sectors per track), the formats the core reads. Like the PC cores, the drive only reads what the
+  MSX asks for, and whatever you save goes back to the disk. Copy protected
+  originals don't work: the core only reads plain disks for now.
 
 Disk images keep working exactly as before: you only get the real drive when
 you pick the special file described below.
@@ -64,8 +69,8 @@ stays on "no disk". STX and SCP don't need it.
 - A MiSTer, of course
 - One of these:
   - a **USB floppy drive**, the common kind you find online (tested with a
-    Sony USB-FDU). PC cores only: it can't read the ST's 10 and 11 sector
-    disks, so the Atari ST needs the Greaseweazle too.
+    Sony USB-FDU). PC cores only: the Atari ST (it can't read the ST's 10
+    and 11 sector disks) and the MSX need the Greaseweazle.
   - a **Greaseweazle** (tested with V4.1) with a normal 3.5" PC
     floppy drive. Works with every core in the table.
 - For the Amiga **flux mode**: a Minimig core from October 10, 2026 or newer
@@ -77,6 +82,8 @@ stays on "no disk". STX and SCP don't need it.
   newer, the first one that reads copy protected disks (STX, SCP and IPF
   images). Until it comes out officially, use the one attached to the
   release. Sector mode works with any AtariST core.
+- For the **MSX**: the new MSX core (MiSTer name `MSX`, folder `games/MSX`,
+  the one that used to be called MSX1).
 
 ## Installation
 
@@ -120,6 +127,9 @@ stays on "no disk". STX and SCP don't need it.
 
    [AtariST]
    main=MiSTer_Physical-Floppy
+
+   [MSX]
+   main=MiSTer_Physical-Floppy
    ```
 
    When you load one of these cores the MiSTer switches to this Main by
@@ -143,6 +153,7 @@ image, means "use the real drive":
 | Mac | `_GREASEWEAZLE_.dsk` | the floppy drive |
 | Atari ST, flux mode | `_GREASEWEAZLE_.scp` | Floppy A: or B: in the ST menu |
 | Atari ST, sector mode | `_GREASEWEAZLE_.st` | Floppy A: or B: in the ST menu |
+| MSX | `_GREASEWEAZLE_.dsk` | Mount Drive 1 (or 2) |
 
 After that, use the drive just like on the real computer: swap disks whenever
 you want and the core notices.
@@ -164,6 +175,11 @@ A few things worth knowing:
   image. Some games want a 50 Hz (European) TOS, and older ones TOS 1.02 or
   1.04 with 512K or 1MB, exactly as on a real ST.
 - **Atari ST, sector mode**: formatting a disk from the ST isn't supported.
+- **MSX**: the Mount Drive items only show up on machines with a floppy
+  drive (or with an FDC cartridge in slot 1). A blank floppy that was never
+  formatted isn't seen by the MSX: format it first (on a PC as 720K, or with
+  the Greaseweazle). Formatting an already formatted disk again from the MSX
+  isn't tested yet.
 - **Write protect your precious disks** (slide the little tab). Windows, for
   example, likes to write to a floppy even when you're only copying files
   from it.

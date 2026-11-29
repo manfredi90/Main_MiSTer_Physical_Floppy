@@ -40,13 +40,15 @@ void pfloppy_create_placeholder(const char *dir);
 // same, any file name
 void pfloppy_create_placeholder_named(const char *dir, const char *name);
 
-// disk format: PC (x86 cores, default) or AmigaDOS (Minimig, Greaseweazle only).
+// disk format: PC (x86 cores, default, the only one a USB floppy drive is used
+// for) or the one of another core (Greaseweazle only).
 // Set before pfloppy_attach.
 #define PFLOPPY_FORMAT_PC    0
 #define PFLOPPY_FORMAT_AMIGA 1
 #define PFLOPPY_FORMAT_MAC   2   // Mac 400K/800K GCR
 #define PFLOPPY_FORMAT_MAC_SD 3   // Mac SuperDrive: GCR, and 720K/1.44 MB MFM
 #define PFLOPPY_FORMAT_ST    4   // Atari ST: MFM, 9 to 11 sectors per track, up to 83 cylinders
+#define PFLOPPY_FORMAT_MSX   5   // MSX: the PC disks of 8 or 9 sectors per track (Greaseweazle only)
 void pfloppy_set_format(int format);
 
 // use the drive as floppy unit 0 (A:) or 1 (B:). Probes the disk before returning.
@@ -66,7 +68,7 @@ int pfloppy_unit(void);
 void pfloppy_get_media(pfloppy_media_t *m);
 
 // user_io_poll: disk insertions and removals of the cores whose floppy
-// slots are served here (Mac, Atari ST)
+// slots are served here (Mac, Atari ST, MSX)
 void pfloppy_poll(void);
 
 // returns 1 once after every disk insertion, removal or change
@@ -129,23 +131,32 @@ int pfloppy_mac_sd_service(int disk, fileTYPE *, int op, uint64_t lba64, int sz,
 void pfloppy_mac_poll(void);
 
 /*
- * Atari ST core: the Greaseweazle drive in floppy A: or B:. The core reads
- * .st images (the sectors in order) one sector at a time: the disk is given
- * as one, sectors read from the drive when the ST asks for them. MFM disks
- * of 9 to 11 sectors per track (and 18 on HD disks), up to 83 cylinders.
- * Writable (written to the disk in the background, as on the PC cores) unless
- * the write-protect tab of the floppy is set. Copy-protected
- * disks don't work: the core takes sector images only.
+ * Sector image cores (pf_sector.cpp): cores whose floppy drives read plain
+ * sector images (the sectors in order: cylinder by cylinder, side 0 then
+ * side 1) through the generic image slots. The disk is given as one, sectors
+ * read from the drive when the core asks for them. Writable (written to the
+ * disk in the background, as on the PC cores) unless the write-protect tab of
+ * the floppy is set. Copy-protected disks don't work: these cores take
+ * sector images only.
+ *
+ * Atari ST: floppy A:/B:, the Greaseweazle drive. MFM disks of 9 to 11
+ * sectors per track (and 18 on HD disks), up to 83 cylinders.
+ * MSX: Mount Drive 1/2, the Greaseweazle drive. 720K, 640K,
+ * 360K and 320K disks (8 or 9 sectors per track, one or two sides).
+ *
+ * Selected by mounting the core's placeholder file in one of its drives.
  */
-#define PFLOPPY_ST_PLACEHOLDER "_GREASEWEAZLE_.st"
+#define PFLOPPY_ST_PLACEHOLDER  "_GREASEWEAZLE_.st"
+#define PFLOPPY_MSX_PLACEHOLDER "_GREASEWEAZLE_.dsk"
 
-int pfloppy_is_st_placeholder(const char *path);
-int pfloppy_st_slot(void);                      // the slot with the drive, -1 none
-int pfloppy_st_write_protected(void);           // the disk in it is write-protected (or there is none)
-uint64_t pfloppy_st_mount(int index, const char *path);
-void pfloppy_st_unmount(int index);
-int pfloppy_st_sd_service(int disk, fileTYPE *, int op, uint64_t lba64, int sz, int ack);
-void pfloppy_st_poll(void);
+int pfloppy_sector_core(void);                  // 1 = the core is a sector image core
+int pfloppy_is_sector_placeholder(int index, const char *path); // the core's placeholder, in one of its drives
+int pfloppy_sector_slot(void);                  // the slot with the drive, -1 none
+int pfloppy_sector_write_protected(void);       // the disk in it is write-protected (or there is none)
+uint64_t pfloppy_sector_mount(int index, const char *path);
+void pfloppy_sector_unmount(int index);
+int pfloppy_sector_sd_service(int disk, fileTYPE *, int op, uint64_t lba64, int sz, int ack);
+void pfloppy_sector_poll(void);
 
 /*
  * Atari ST core, flux mode (pf_st_flux.cpp): the drive given to the core as

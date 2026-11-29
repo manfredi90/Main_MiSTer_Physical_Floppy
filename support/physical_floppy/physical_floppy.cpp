@@ -1158,9 +1158,6 @@ int pfloppy_write(uint32_t lba, const uint8_t *buf, uint32_t cnt)
 void pfloppy_poll(void)
 {
 	if (pfloppy_mac_core()) pfloppy_mac_poll();
-	if (is_st())
-	{
-		pfloppy_st_poll();
-		pfloppy_st_flux_poll();
-	}
+	pfloppy_sector_poll();
+	if (is_st()) pfloppy_st_flux_poll();
 }

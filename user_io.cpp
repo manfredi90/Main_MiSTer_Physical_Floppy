@@ -2088,22 +2088,23 @@ int user_io_file_mount(const char *name, unsigned char index, char pre, int pre_
 		writable = 0;
 		if (!ret) printf("No disk in the Greaseweazle drive\n");
 	}
-	else if (len && is_st() && index <= 1 && pfloppy_is_st_placeholder(name))
+	else if (len && pfloppy_is_sector_placeholder(index, name))
 	{
-		// Atari ST floppy A:/B: on the Greaseweazle drive (support/physical_floppy/pf_st.cpp)
+		// floppy drive of a sector image core (Atari ST, MSX) on the physical
+		// drive (support/physical_floppy/pf_sector.cpp)
 		FileClose(&sd_image[index]);
 		snprintf(sd_image[index].name, sizeof(sd_image[index].name), "%s", name);
 		sd_image[index].offset = 0;
-		sd_image[index].size = pfloppy_st_mount(index, name);
-		sd_image_service[index] = pfloppy_st_sd_service;
+		sd_image[index].size = pfloppy_sector_mount(index, name);
+		sd_image_service[index] = pfloppy_sector_sd_service;
 		ret = sd_image[index].size ? 1 : 0;
-		writable = ret && !pfloppy_st_write_protected();
-		if (!ret) printf("No disk in the Greaseweazle drive\n");
+		writable = ret && !pfloppy_sector_write_protected();
+		if (!ret) printf("No disk in the floppy drive\n");
 	}
 	else if (len)
 	{
 		pfloppy_mac_unmount(index);
-		pfloppy_st_unmount(index);
+		pfloppy_sector_unmount(index);
 		pfloppy_st_flux_unmount(index);
 		if (!ret)
 		{
@@ -2225,7 +2226,7 @@ int user_io_file_mount(const char *name, unsigned char index, char pre, int pre_
 	else
 	{
 		pfloppy_mac_unmount(index);
-		pfloppy_st_unmount(index);
+		pfloppy_sector_unmount(index);
 		pfloppy_st_flux_unmount(index);
 		FileClose(&sd_image[index]);
 		c64_closeGCR(index);
