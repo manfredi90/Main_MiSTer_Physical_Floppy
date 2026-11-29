@@ -478,8 +478,9 @@ void pfloppy_st_flux_unmount(int index)
 
 /* ------------------------------------------------------------------ core requests */
 
-int pfloppy_st_flux_sd_service(int disk, int op, uint32_t lba, int sz, int ack)
+int pfloppy_st_flux_sd_service(int disk, fileTYPE *, int op, uint64_t lba64, int sz, int ack)
 {
+	uint32_t lba = (uint32_t)lba64;
 	if (sf_slot < 0 || disk != sf_slot || !op) return 0;
 
 	static uint8_t buf[64 * 512];

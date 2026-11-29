@@ -24,6 +24,7 @@
 #include "pf_drive.h"
 #include "../../file_io.h"
 #include "../../cfg.h"
+#include "../st/st_fdd.h"
 
 #define LOG_PATH          "/tmp/pfloppy.log"
 #define SD_LOG_DIR        "/media/fat/logs"
@@ -1152,4 +1153,14 @@ int pfloppy_write(uint32_t lba, const uint8_t *buf, uint32_t cnt)
 	pthread_cond_signal(&pf.cond);
 	pthread_mutex_unlock(&pf.lock);
 	return 1;
+}
+
+void pfloppy_poll(void)
+{
+	if (pfloppy_mac_core()) pfloppy_mac_poll();
+	if (is_st())
+	{
+		pfloppy_st_poll();
+		pfloppy_st_flux_poll();
+	}
 }

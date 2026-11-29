@@ -100,8 +100,9 @@ void pfloppy_st_unmount(int index)
 	st_sectors = 0;
 }
 
-int pfloppy_st_sd_service(int disk, int op, uint32_t lba, int sz, int ack)
+int pfloppy_st_sd_service(int disk, fileTYPE *, int op, uint64_t lba64, int sz, int ack)
 {
+	uint32_t lba = (uint32_t)lba64;
 	if (st_slot < 0 || disk != st_slot || !op) return 0;
 
 	static uint8_t buf[64 * 512];

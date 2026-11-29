@@ -39,6 +39,7 @@
 #include "../../shmem.h"
 #include "../../ide.h"
 #include "x86_share.h"
+#include "x86.h"
 #include "../physical_floppy/physical_floppy.h"
 
 #define FDD0_BASE   0xF200
@@ -949,11 +950,27 @@ static void fdd_io(uint8_t read)
 	}
 }
 
-void x86_poll(int only_ide)
+uint16_t x86_ide_poll()
 {
-	if(!only_ide) x86_share_poll();
+	uint16_t sd_req = ide_check();
+	if (sd_req)
+	{
+		if (sd_req & 0x400) ide_cdda_send_sector();
 
-	if (!only_ide && x86_cmos_nvram_supported())
+		ide_io(0, sd_req & 7);
+		sd_req >>= 3;
+		ide_io(1, sd_req & 7);
+
+		sd_req >>= 3;
+	}
+	return sd_req;
+}
+
+static void x86_poll()
+{
+	x86_share_poll();
+
+	if (x86_cmos_nvram_supported())
 	{
 		static time_t cmos_poll_time = 0;
 		time_t now = time(NULL);
@@ -965,24 +982,11 @@ void x86_poll(int only_ide)
 	}
 
 	// USB floppy: disk inserted, removed or changed
-	if (!only_ide)
-	{
-		int unit = pfloppy_unit();
-		if (unit >= 0 && pfloppy_media_event()) fdd_push_physical(unit);
-	}
+	int unit = pfloppy_unit();
+	if (unit >= 0 && pfloppy_media_event()) fdd_push_physical(unit);
 
-	uint16_t sd_req = ide_check();
-	if (sd_req)
-	{
-		if (sd_req & 0x400) ide_cdda_send_sector();
-
-		ide_io(0, sd_req & 7);
-		sd_req >>= 3;
-		ide_io(1, sd_req & 7);
-
-		sd_req >>= 3;
-		if (!only_ide && (sd_req & 3)) fdd_io(sd_req & 1);
-	}
+	uint16_t sd_req = x86_ide_poll();
+	if (sd_req & 3) fdd_io(sd_req & 1);
 }
 
 void x86_set_image(int num, char *filename)
@@ -1046,4 +1050,57 @@ const char* x86_get_image_name(int num)
 const char* x86_get_image_path(int num)
 {
 	return config.img_name[num];
+}
+
+char is_x86()
+{
+	static int is_x86_type = 0;
+	if (!is_x86_type && user_io_get_core_name(1)[0])
+	{
+		if (!strcasecmp(user_io_get_core_name(1), "AO486") ||
+		    !strcasecmp(user_io_get_core_name(1), "PC110") ||
+		    !strcasecmp(user_io_get_core_name(1), "Z486") ||
+		    !strcasecmp(user_io_get_core_name(1), "Z386")
+		   )
+			is_x86_type = 1;
+		else
+			is_x86_type = 2;
+	}
+
+	if (is_x86_type == 1) core_poll = x86_poll;
+	return (is_x86_type == 1);
+}
+
+char is_pcxt()
+{
+	static int is_pcxt_type = 0;
+	if (!is_pcxt_type && user_io_get_core_name(1)[0])
+	{
+		if (!strcasecmp(user_io_get_core_name(1), "PCXT") ||
+		    !strcasecmp(user_io_get_core_name(1), "Tandy1000") ||
+			!strcasecmp(user_io_get_core_name(1), "PCjr") ||
+			!strcasecmp(user_io_get_core_name(1), "PCXT-EGA")
+		   )
+			is_pcxt_type = 1;
+		else
+			is_pcxt_type = 2;
+	}
+
+	if (is_pcxt_type == 1) core_poll = x86_poll;
+	return (is_pcxt_type == 1);
+}
+
+char is_pcat286()
+{
+	static int is_pcat286_type = 0;
+	if (!is_pcat286_type && user_io_get_core_name(1)[0])
+	{
+		if (!strcasecmp(user_io_get_core_name(1), "PCAT-286"))
+			is_pcat286_type = 1;
+		else
+			is_pcat286_type = 2;
+	}
+
+	if (is_pcat286_type == 1) core_poll = x86_poll;
+	return (is_pcat286_type == 1);
 }

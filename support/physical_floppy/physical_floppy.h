@@ -18,6 +18,8 @@
 
 #include <stdint.h>
 
+struct fileTYPE;
+
 #define PFLOPPY_PLACEHOLDER "_USB_FLOPPY_.img"
 
 typedef struct
@@ -62,6 +64,10 @@ void pfloppy_detach(void);
 int pfloppy_unit(void);
 
 void pfloppy_get_media(pfloppy_media_t *m);
+
+// user_io_poll: disk insertions and removals of the cores whose floppy
+// slots are served here (Mac, Atari ST)
+void pfloppy_poll(void);
 
 // returns 1 once after every disk insertion, removal or change
 int pfloppy_media_event(void);
@@ -117,7 +123,7 @@ uint64_t pfloppy_mac_mount(int index, const char *path);
 void pfloppy_mac_unmount(int index);
 
 // user_io SD requests: 0 = not ours, 1 = served, -1 = not ready (ask again later)
-int pfloppy_mac_sd_service(int disk, int op, uint32_t lba, int sz, int ack);
+int pfloppy_mac_sd_service(int disk, fileTYPE *, int op, uint64_t lba64, int sz, int ack);
 
 // user_io_poll: a disk inserted, removed or changed is mounted again
 void pfloppy_mac_poll(void);
@@ -138,7 +144,7 @@ int pfloppy_st_slot(void);                      // the slot with the drive, -1 n
 int pfloppy_st_write_protected(void);           // the disk in it is write-protected (or there is none)
 uint64_t pfloppy_st_mount(int index, const char *path);
 void pfloppy_st_unmount(int index);
-int pfloppy_st_sd_service(int disk, int op, uint32_t lba, int sz, int ack);
+int pfloppy_st_sd_service(int disk, fileTYPE *, int op, uint64_t lba64, int sz, int ack);
 void pfloppy_st_poll(void);
 
 /*
@@ -152,7 +158,7 @@ int pfloppy_is_st_flux_placeholder(const char *path);
 int pfloppy_st_flux_slot(void);                 // the slot with the drive, -1 none
 uint64_t pfloppy_st_flux_mount(int index, const char *path);
 void pfloppy_st_flux_unmount(int index);
-int pfloppy_st_flux_sd_service(int disk, int op, uint32_t lba, int sz, int ack);
+int pfloppy_st_flux_sd_service(int disk, fileTYPE *, int op, uint64_t lba64, int sz, int ack);
 void pfloppy_st_flux_poll(void);
 
 #endif

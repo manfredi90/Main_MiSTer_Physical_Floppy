@@ -123,8 +123,9 @@ void pfloppy_mac_unmount(int index)
 	mac_sectors = 0;
 }
 
-int pfloppy_mac_sd_service(int disk, int op, uint32_t lba, int sz, int ack)
+int pfloppy_mac_sd_service(int disk, fileTYPE *, int op, uint64_t lba64, int sz, int ack)
 {
+	uint32_t lba = (uint32_t)lba64;
 	if (mac_slot < 0 || disk != mac_slot || !op) return 0;
 
 	static uint8_t buf[64 * 512];

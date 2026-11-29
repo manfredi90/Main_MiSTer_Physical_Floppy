@@ -17,6 +17,7 @@ This file contains lookup information on known controllers
 #include "file_io.h"
 #include "osd.h"
 #include "gamecontroller_db.h"
+#include "support.h"
 
 #define DPAD_COUNT 4
 #define CORE_BUTTON_COUNT (32 - DPAD_COUNT)
@@ -485,6 +486,7 @@ enum
 
 #define MAP_HOLD_ACTION_MS 1000
 #define MAP_HOLD_FEEDBACK_DELAY_MS 333
+#define MAP_COMBO_IGNORE_MS 250
 static int mapping_current_key = 0;
 static int mapping_current_dev = -1;
 static int mapping_hold_key = 0;
@@ -496,6 +498,9 @@ static int mapping_hold_action = MAP_HOLD_NONE;
 static int mapping_pending_hold_action = MAP_HOLD_NONE;
 static int mapping_combo_second_key = 0;
 static uint8_t mapping_combo_release_mask = 0;
+static int mapping_combo_ignore_key = 0;
+static int mapping_combo_ignore_key2 = 0;
+static uint32_t mapping_combo_ignore_timer = 0;
 static uint32_t mapping_osd_hold_timer = 0;
 static uint8_t mapping_osd_hold_latched = 0;
 static advancedButtonMap *mapping_store = NULL;
@@ -1824,6 +1829,10 @@ void map_input_event(struct input_event *ev, struct input_absinfo *absinfo, int 
 		return;
 	}
 
+	// some buttons bounce on release of the OSD combo, don't let it map to the next button
+	if (ev->type == EV_KEY && ev->value && mapping_dev == dev && !CheckTimer(mapping_combo_ignore_timer) &&
+		(ev->code == mapping_combo_ignore_key || ev->code == mapping_combo_ignore_key2)) return;
+
 	// protection against joysticks generating 2 codes per button
 	if (ev->type == EV_KEY && !(is_menu() && mapping < 2 && mapping_button == SYS_MAP_POS_OSD) && !map_skip &&
 		(mapping_dev < 0 || mapping_dev == dev))
@@ -1940,6 +1949,9 @@ void map_input_event(struct input_event *ev, struct input_absinfo *absinfo, int 
 					if (ev->code == mapping_combo_second_key) mapping_combo_release_mask |= 2;
 					if (mapping_combo_release_mask == 3)
 					{
+						mapping_combo_ignore_key = mapping_key_mapped;
+						mapping_combo_ignore_key2 = mapping_combo_second_key;
+						mapping_combo_ignore_timer = GetTimer(MAP_COMBO_IGNORE_MS);
 						mapping_button++;
 						mapping_key_mapped = 0;
 						clear_mapping_combo_state();
