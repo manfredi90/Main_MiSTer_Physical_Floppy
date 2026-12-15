@@ -1373,6 +1373,24 @@ void user_io_init(const char *path, const char *xml)
 		sleep(1);
 	}
 
+	if (cfg.remember_last_core)
+	{
+		FILE *f = fopen(getFullPath("config/core.txt"), "r");
+		if (f)
+		{
+			rbf_path[0] = 0;
+			fgets(rbf_path, sizeof(rbf_path), f);
+			if (rbf_path[0]) rbf_path[strlen(rbf_path) - 1] = 0;
+
+			core_path[0] = 0;
+			fgets(core_path, sizeof(core_path), f);
+			if (core_path[0]) core_path[strlen(core_path) - 1] = 0;
+			if (!strlen(core_path)) strcpy(core_path, rbf_path);
+
+			fclose(f);
+		}
+	}
+
 	const char *main = getFullPath(cfg.main);
 	if (strcasecmp(main, getappname()) && FileExists(main))
 	{
@@ -1383,6 +1401,7 @@ void user_io_init(const char *path, const char *xml)
 	uint8_t hotswap[4] = {};
 	ide_reset(hotswap);
 
+	if (is_msx()) msx_init();
 	parse_config();
 	if (!xml && defmra[0] && FileExists(defmra))
 	{
@@ -3103,7 +3122,7 @@ void user_io_send_buttons(char force)
 	if (cfg.csync) map |= CONF_CSYNC;
 	if (cfg.vga_mode_int == 1) map |= CONF_YPBPR;
 	if (cfg.forced_scandoubler) map |= CONF_FORCED_SCANDOUBLER;
-	if (cfg.hdmi_audio_96k) map |= CONF_AUDIO_96K;
+	if (video_audio_96k()) map |= CONF_AUDIO_96K;
 	if (cfg.dvi_mode == 1) map |= CONF_DVI;
 	if (cfg.hdmi_limited & 1) map |= CONF_HDMI_LIMITED1;
 	if (cfg.hdmi_limited & 2) map |= CONF_HDMI_LIMITED2;
@@ -3156,22 +3175,12 @@ void user_io_set_kbd_reset(int reset)
 
 void user_io_set_ini(int ini_num)
 {
-	const char *name = rbf_path;
-	const char *xml = strcasecmp(rbf_path, core_path) ? core_path : NULL;
-
-	if (!name[0])
-	{
-		name = "menu.rbf";
-		xml = NULL;
-	}
-
 	if (FileExists(cfg_get_name(ini_num)))
 	{
 		altcfg(ini_num);
-		fpga_load_rbf(name, NULL, xml);
+		fpga_load_rbf((is_menu() || !rbf_path[0]) ? NULL : rbf_path, NULL, strcasecmp(rbf_path, core_path) ? core_path : NULL);
 	}
 }
-
 
 static uint32_t diskled_timer = 0;
 static uint32_t diskled_is_on = 0;
@@ -3778,10 +3787,7 @@ void user_io_poll()
 		reset_timer = GetTimer(1000);
 	}
 
-	if (!coldreset_req && prev_coldreset_req)
-	{
-		fpga_load_rbf("menu.rbf");
-	}
+	if (!coldreset_req && prev_coldreset_req) fpga_load_rbf(0);
 
 	prev_coldreset_req = coldreset_req;
 	if (reset_timer && CheckTimer(reset_timer))
