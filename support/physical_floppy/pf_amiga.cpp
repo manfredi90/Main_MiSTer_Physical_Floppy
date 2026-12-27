@@ -25,6 +25,7 @@
 #include <math.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <algorithm>
 #include <atomic>
 #include <memory>
 #include <vector>
@@ -56,6 +57,7 @@
 struct am_rev
 {
 	std::vector<uint16_t> w;
+	size_t bits;            // MFM cells of the revolution, not always a multiple of 8
 };
 typedef std::shared_ptr<const am_rev> am_rev_p;
 
@@ -103,7 +105,7 @@ static struct
 	int track;
 	am_rev_p rev;           // revolution being played, NULL = no data (no transitions)
 	int rev_k;
-	size_t wi;              // next word of the revolution
+	size_t bi;              // next cell of the revolution
 	size_t empty_left;      // words left of a revolution without data
 	int idx;                // the index word comes next
 
@@ -154,21 +156,33 @@ static void clear_tracks()
  * long stretches (long tracks, Copylock sectors written slower or faster) is
  * kept. The core's flux drive takes density + 1 ticks per cell.
  */
-static void flux_to_density(const pfd_rev &rv, double hz, std::vector<uint16_t> &w)
+/*
+ * The revolution is a ring: the PLL goes from the first transition to the same
+ * one a revolution later, so the cells across the index pulse are all there.
+ */
+static size_t flux_to_density(const pfd_rev &rv, double hz, std::vector<uint16_t> &w)
 {
 	const double cell_s = 2e-6;
 	const double PERIOD_ADJ = 0.05, PHASE_ADJ = 0.60, RANGE = 0.10;
 	double clock = cell_s, cmin = cell_s * (1 - RANGE), cmax = cell_s * (1 + RANGE);
 	double ticks = 0;
 
+	w.clear();
+	if (rv.flux.size() < 2) return 0;
+
+	double sum_flux = 0;
+	for (uint32_t x : rv.flux) sum_flux += x;
+	double join = rv.len - sum_flux + rv.flux[0]; // from the last transition to the first one
+	if (join < 0) join = 0;
+
 	std::vector<uint8_t> bits;
 	std::vector<float> len;           // length of each cell (s)
 	bits.reserve(rv.flux.size() * 3);
 	len.reserve(rv.flux.size() * 3);
 
-	for (uint32_t x : rv.flux)
+	for (size_t i = 1; i <= rv.flux.size(); i++)
 	{
-		ticks += x / hz;
+		ticks += (i < rv.flux.size() ? rv.flux[i] : join) / hz;
 		if (ticks < clock / 2) continue;
 		int zeros = 0;
 		for (;;)
@@ -189,12 +203,19 @@ static void flux_to_density(const pfd_rev &rv, double hz, std::vector<uint16_t> 
 		ticks = nt;
 	}
 
-	size_t nbytes = bits.size() / 8;
-	w.clear();
-	if (!nbytes) return;
+	size_t nbits = bits.size();
+	if (nbits < 8) return 0;
 
+	// the cells between the index pulse and the first transition go at the start
+	size_t head = (size_t)(rv.flux[0] / hz / cell_s), z = 0;
+	while (z < head && z + 1 < nbits && !bits[nbits - 2 - z]) z++;
+	z++; // and the transition itself
+	std::rotate(bits.begin(), bits.end() - z, bits.end());
+	std::rotate(len.begin(), len.end() - z, len.end());
+
+	size_t nbytes = (nbits + 7) / 8;
 	double total = 0;
-	for (size_t i = 0; i < nbytes * 8; i++) total += len[i];
+	for (size_t i = 0; i < nbits; i++) total += len[i];
 	double scale = (rv.len / hz) / total;
 
 	w.reserve(nbytes);
@@ -203,24 +224,26 @@ static void flux_to_density(const pfd_rev &rv, double hz, std::vector<uint16_t> 
 	{
 		uint8_t m = 0;
 		double sum = 0;
-		for (int k = 0; k < 8; k++)
+		int n = nbits - b * 8 < 8 ? (int)(nbits - b * 8) : 8;
+		for (int k = 0; k < n; k++)
 		{
-			m = (m << 1) | bits[b * 8 + k];
+			m |= bits[b * 8 + k] << (7 - k);
 			sum += len[b * 8 + k];
 		}
-		double exact = sum / 8 * scale * FLUX_CLOCK_SPEED_HZ - 1 + carry;
+		double exact = sum / n * scale * FLUX_CLOCK_SPEED_HZ - 1 + carry;
 		long d = lround(exact);
 		if (d < 3) d = 3;
 		if (d > 255) d = 255;
 		carry = exact - d;
 		w.push_back((uint16_t)((m << 8) | d));
 	}
+	return nbits;
 }
 
 static void store_rev(int t, const pfd_rev &rv)
 {
 	auto r = std::make_shared<am_rev>();
-	flux_to_density(rv, am.hz, r->w);
+	r->bits = flux_to_density(rv, am.hz, r->w);
 	if (r->w.empty()) return;
 
 	pthread_mutex_lock(&am_lock);
@@ -512,14 +535,14 @@ static void next_rev()
 	}
 	else g.rev = NULL;
 	pthread_mutex_unlock(&am_lock);
-	g.wi = 0;
+	g.bi = 0;
 	g.empty_left = AM_EMPTY_WORDS;
 }
 
 // angle of the disk in the revolution being played (0..1)
 static double play_angle()
 {
-	if (g.rev && g.rev->w.size()) return (double)g.wi / g.rev->w.size();
+	if (g.rev && g.rev->bits) return (double)g.bi / g.rev->bits;
 	return (double)(AM_EMPTY_WORDS - g.empty_left) / AM_EMPTY_WORDS;
 }
 
@@ -535,7 +558,7 @@ static void switch_source()
 	pthread_mutex_unlock(&am_lock);
 
 	g.rev_k = 0;
-	if (g.rev) g.wi = (size_t)(a * g.rev->w.size());
+	if (g.rev) g.bi = (size_t)(a * g.rev->bits) % g.rev->bits;
 	g.empty_left = (size_t)((1 - a) * AM_EMPTY_WORDS);
 }
 
@@ -548,7 +571,27 @@ static uint16_t next_word()
 	}
 	if (g.rev)
 	{
-		if (g.wi < g.rev->w.size()) return g.rev->w[g.wi++];
+		const std::vector<uint16_t> &w = g.rev->w;
+		size_t i = g.bi / 8, sh = g.bi % 8;
+		uint8_t dens = (uint8_t)w[i];
+		uint8_t m = (uint8_t)((w[i] >> 8) << sh);
+		if (sh && i + 1 < w.size()) m |= (uint8_t)((w[i + 1] >> 8) >> (8 - sh));
+
+		g.bi += 8;
+		if (g.bi >= g.rev->bits)
+		{
+			// end of the revolution: the last cells of the word are the first of the
+			// next one, then the index pulse
+			size_t over = g.bi - g.rev->bits;
+			next_rev();
+			if (g.rev && over)
+			{
+				m = (uint8_t)((m & (0xFF << over)) | ((g.rev->w[0] >> 8) >> (8 - over)));
+				g.bi = over;
+			}
+			g.idx = 1;
+		}
+		return (uint16_t)((m << 8) | dens);
 	}
 	else if (g.empty_left)
 	{
@@ -565,7 +608,7 @@ static void gen_reset()
 	g.track = 0;
 	g.rev = NULL;
 	g.rev_k = 0;
-	g.wi = 0;
+	g.bi = 0;
 	g.empty_left = AM_EMPTY_WORDS;
 	g.idx = 0;
 	g.rewind.clear();
