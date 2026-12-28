@@ -322,9 +322,6 @@ the floppy stops working, so update Zaparoo if you have one of those.
 
 ## Known issues
 
-- **Windows 95 on ao486/z486** can show floppy errors, or even a blue screen,
-  while copying files from a floppy. It happens with disk images too, so it's
-  a core thing, not a problem with the real drive.
 - **Mac disks** are read only, and slow to load (see above).
 - **Atari ST**: flux mode was tested with protected disks written from IPF
   images (Turrican II, Crack Down, North & South, Ghouls 'n Ghosts), not with
