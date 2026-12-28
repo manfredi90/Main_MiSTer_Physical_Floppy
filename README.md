@@ -59,10 +59,10 @@ spinning on a MiSTer made me want the same thing for floppies. Thank you!
 Disk images keep working exactly as before: you only get the real drive when
 you pick the special file described below.
 
-On the Atari ST this Main also reads STX, SCP and IPF images, like the
-official one. IPF images need `libcapsimg.so` in `/media/fat/linux/` (the same
-file the Minimig core uses for IPF): without it they don't mount and the menu
-stays on "no disk". STX and SCP don't need it.
+On the Amiga (SCP and IPF) and the Atari ST (STX, SCP and IPF) this Main also
+reads images of copy protected disks, like the official one. IPF images need
+`libcapsimg.so` in `/media/fat/linux/` (the same file for both cores): without
+it they don't mount. STX and SCP don't need it.
 
 ## What you need
 
@@ -73,8 +73,10 @@ stays on "no disk". STX and SCP don't need it.
     and 11 sector disks) and the MSX need the Greaseweazle.
   - a **Greaseweazle** (tested with V4.1) with a normal 3.5" PC
     floppy drive. Works with every core in the table.
-- For the Amiga **flux mode**: a Minimig core from October 10, 2026 or newer
-  (for now that's an unstable build). AmigaDOS mode works with any Minimig.
+- For the Amiga **flux mode**: a Minimig core from December 27, 2026 or newer.
+  Until it comes out officially, use the one attached to the release. Older
+  cores (from October 10, 2026) read most disks too, but some games and demos
+  crash or don't start. AmigaDOS mode works with any Minimig.
 - For the **MacPlus**: an unstable build from September 17, 2026 or newer. The
   MacLC, MacSE30 and MacIIcx releases from late September / October 2026 are
   fine.
@@ -323,9 +325,6 @@ the floppy stops working, so update Zaparoo if you have one of those.
 - **Windows 95 on ao486/z486** can show floppy errors, or even a blue screen,
   while copying files from a floppy. It happens with disk images too, so it's
   a core thing, not a problem with the real drive.
-- **Amiga flux mode**: a few demos with very tricky loaders don't start (for
-  example *Desert Dream* by Kefrens). They work in AmigaDOS mode, or from an
-  ADF.
 - **Mac disks** are read only, and slow to load (see above).
 - **Atari ST**: flux mode was tested with protected disks written from IPF
   images (Turrican II, Crack Down, North & South, Ghouls 'n Ghosts), not with
