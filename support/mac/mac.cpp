@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <strings.h>
+#include <dirent.h>
+#include <stdlib.h>
 
 #include "../../user_io.h"
 #include "../../spi.h"
@@ -11,6 +13,7 @@
 #include "mac.h"
 #include "mac_eth.h"
 #include "mac_disk.h"
+#include "../bebox/bebox.h"
 
 static char is_core_named(const char *n)
 {
@@ -19,13 +22,20 @@ static char is_core_named(const char *n)
 	    || !strncasecmp(user_io_get_core_name(1), n, len);
 }
 
+// Exact match: "macii" is also a prefix of other cores' names.
+static bool is_macii()
+{
+	static const bool macii = !strcasecmp(user_io_get_core_name(1), "macii");
+	return macii;
+}
+
 char is_mac_scsi_family()
 {
 	static int type = 0;
 	if (!type)
 	{
 		type = (is_core_named("maclc") || is_core_named("macplus") || is_core_named("macquadra800")
-	    || is_core_named("macppc7300") || is_core_named("pippin")) ? 1 : 2;
+	    || is_core_named("macppc7300") || is_core_named("pippin") || is_macii()) ? 1 : 2;
 		if (type == 1)
 		{
 			sd_service = mac_sd_service;
@@ -40,7 +50,8 @@ char is_mac_scsi_optimized()
 	static int type = 0;
 	if (!type)
 	{
-		type = (is_core_named("macquadra800") || is_core_named("macppc7300") || is_core_named("pippin")) ? 1 : 2;
+		type = (is_core_named("macquadra800") || is_core_named("maclc475")
+		    || is_core_named("macppc7300") || is_core_named("pippin")) ? 1 : 2;
 	}
 	return type == 1;
 }
@@ -69,11 +80,17 @@ char is_mac_ring_eth()
 // than sharing one predicate. A wrong slot corrupts another device's stream:
 //   MacPlus   — has the CD-ROM slot but NOT the Toolbox slots. Its slot 3 is
 //               the second floppy, and it has no slot 5 at all (VDNUM = 5).
+//   MacII     — no Toolbox slots either: its slots 3 and 5 are unused.
 static int mac_cd_ok(void)      { return is_mac_scsi_family(); }
-static int mac_toolbox_ok(void) { static int macplus = -1; if (macplus < 0) macplus = is_core_named("macplus"); return mac_cd_ok() && !macplus; }
+static int mac_toolbox_ok(void)
+{
+	static int no_toolbox = -1;
+	if (no_toolbox < 0) no_toolbox = is_core_named("macplus") || is_macii();
+	return mac_cd_ok() && !no_toolbox;
+}
 
 int mac_toolbox_slot()    { return mac_toolbox_ok() ? MAC_TOOLBOX_SLOT    : -1; }
-int mac_cdrom_slot()      { return mac_cd_ok()      ? MAC_CDROM_SLOT      : -1; }
+int mac_cdrom_slot()      { return is_bebox() ? BEBOX_CDROM_SLOT : (mac_cd_ok() ? MAC_CDROM_SLOT : -1); }
 int mac_cd_toolbox_slot() { return mac_toolbox_ok() ? MAC_CD_TOOLBOX_SLOT : -1; }
 
 // CD image translation on the CD-ROM slot: CUE/CHD/raw-2352 become a flat
@@ -94,6 +111,82 @@ int mac_mount_hook(int index, const char *name, fileTYPE *f, int *writable)
 		FileClose(f);
 		return 0;
 	}
+	else if (is_bebox()) *writable = 0;
+	return 1;
+}
+
+static int ext_has_nvr(const char *ext)
+{
+	for (size_t i = 0; i + 3 <= strlen(ext); i += 3)
+		if (!strncasecmp(ext + i, "NVR", 3)) return 1;
+	return 0;
+}
+
+static int find_nvr(const char *dir, const char *name, char *out, size_t len)
+{
+	char want[300];
+	snprintf(want, sizeof(want), "%s.nvr", name);
+
+	DIR *d = opendir(getFullPath(dir));
+	if (!d) return 0;
+
+	int found = 0;
+	struct dirent *de;
+	while ((de = readdir(d)))
+	{
+		if (de->d_type != DT_REG && de->d_type != DT_UNKNOWN) continue;
+		if (strcasecmp(de->d_name, want)) continue;
+		snprintf(out, len, "%s/%s", dir, de->d_name);
+		found = 1;
+		break;
+	}
+	closedir(d);
+	return found;
+}
+
+int mac_default_image(int slot, const char *ext, char *out, size_t len)
+{
+	if (!ext_has_nvr(ext)) return 0;
+
+	const char *name = user_io_get_core_name();
+	const char *orig = user_io_get_core_name(1);
+
+	char save[1024];
+	snprintf(save, sizeof(save), "%s/%s/%s.nvr", SAVE_DIR, CoreName2, name);
+	if (!FileExists(save))
+	{
+		char dir[1024], ref[1024];
+		snprintf(dir, sizeof(dir), "%s", HomeDir());
+		int found = find_nvr(dir, name, ref, sizeof(ref));
+		if (!found && strcasecmp(name, orig))
+		{
+			snprintf(dir, sizeof(dir), "%s", HomeDir(orig));
+			found = find_nvr(dir, orig, ref, sizeof(ref));
+		}
+		if (!found) return 0;
+
+		int sz = FileLoad(ref, 0, 0);
+		if (sz <= 0 || sz > 64 * 1024)
+		{
+			printf("Mac: slot %d: %s has a bad size (%d), not used\n", slot, ref, sz);
+			return 0;
+		}
+
+		uint8_t *buf = (uint8_t *)malloc(sz);
+		if (!buf) return 0;
+		int ok = FileLoad(ref, buf, sz) == sz;
+		if (ok)
+		{
+			create_path(SAVE_DIR, CoreName2);
+			ok = FileSave(save, buf, sz);
+		}
+		free(buf);
+		if (!ok) return 0;
+		printf("Mac: slot %d: new PRAM %s from the reference %s\n", slot, save, ref);
+	}
+
+	snprintf(out, len, "%s", save);
+	printf("Mac: slot %d has no saved image, mounting %s\n", slot, out);
 	return 1;
 }
 
@@ -139,7 +232,7 @@ void mac_poll()
 	// the repulse. Gate it on the drive's own slot.
 	if (mac_cdrom_slot() >= 0) mac_cdrom_poll();
 
-	mac_eth_poll();
+	if (!is_macii()) mac_eth_poll();
 	mac_disk_poll();
 }
 
